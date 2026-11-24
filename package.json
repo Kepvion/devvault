@@ -1,0 +1,19 @@
+{
+  "name": "devvault-api",
+  "version": "1.0.0",
+  "description": "Developer Code Snippet & Architecture Management API built with Express, Node.js, and MongoDB",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "nodemon server.js"
+  },
+  "keywords": ["mern", "express", "nodejs", "mongodb", "rest-api"],
+  "author": "Priyanka Kumari (IIIT Agartala)",
+  "license": "MIT",
+  "dependencies": {
+    "express": "^4.19.2",
+    "cors": "^2.8.5",
+    "dotenv": "^16.4.5",
+    "mongoose": "^8.3.1"
+  }
+}
