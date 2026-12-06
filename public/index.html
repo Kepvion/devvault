@@ -13,7 +13,7 @@
 </head>
 <body class="text-slate-200 min-h-screen p-6 md:p-12">
   <div class="max-w-4xl mx-auto space-y-8">
-    
+
     <!-- Header -->
     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-6">
       <div>
@@ -24,27 +24,36 @@
         <h1 class="text-3xl font-extrabold text-white tracking-tight">DevVault</h1>
         <p class="text-xs text-slate-400 font-mono mt-1">Built by Priyanka Kumari • IIIT Agartala</p>
       </div>
-      <button onclick="document.getElementById('newSnippetModal').classList.remove('hidden')" class="px-4 py-2 rounded-xl bg-white text-slate-950 font-bold text-xs hover:bg-slate-200 transition-all">
+      <button type="button" onclick="openSnippetModal()" class="px-4 py-2 rounded-xl bg-white text-slate-950 font-bold text-xs hover:bg-slate-200 transition-all">
         + Create Snippet
       </button>
     </div>
 
-    <!-- Live Search & Tag Filter -->
-    <div class="flex gap-3">
-      <input 
-        id="searchInput" 
-        type="text" 
-        placeholder="Filter snippets by title or code..." 
+    <!-- Live Search & Tag/Language Filter -->
+    <div class="flex flex-col sm:flex-row gap-3">
+      <input
+        id="searchInput"
+        type="text"
+        placeholder="Filter snippets by title, code, or tag..."
         class="flex-1 px-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs font-mono text-white placeholder-slate-500 focus:outline-none focus:border-sky-500"
         oninput="fetchSnippets()"
       >
-      <select id="tagSelect" onchange="fetchSnippets()" class="px-4 py-2.5 rounded-xl bg-white/[0.04] border border-white/10 text-xs font-mono text-slate-300 focus:outline-none">
+      <select id="languageSelect" onchange="fetchSnippets()" class="px-4 py-2.5 rounded-xl bg-[#111118] border border-white/10 text-xs font-mono text-slate-300 focus:outline-none">
+        <option value="">All Languages</option>
+        <option value="javascript">javascript</option>
+        <option value="python">python</option>
+        <option value="sql">sql</option>
+        <option value="bash">bash</option>
+      </select>
+      <select id="tagSelect" onchange="fetchSnippets()" class="px-4 py-2.5 rounded-xl bg-[#111118] border border-white/10 text-xs font-mono text-slate-300 focus:outline-none">
         <option value="">All Tags</option>
         <option value="backend">backend</option>
         <option value="frontend">frontend</option>
         <option value="database">database</option>
       </select>
     </div>
+
+    <div id="statusBanner" class="hidden px-4 py-2.5 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs font-mono"></div>
 
     <!-- Snippets Feed -->
     <div id="snippetsContainer" class="space-y-4">
@@ -54,88 +63,182 @@
   </div>
 
   <!-- Create Modal -->
-  <div id="newSnippetModal" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+  <div id="newSnippetModal" role="dialog" aria-modal="true" aria-labelledby="snippetModalTitle" class="fixed inset-0 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4" onclick="if (event.target === this) closeSnippetModal()">
     <div class="bg-[#111118] border border-white/10 rounded-2xl max-w-lg w-full p-6 space-y-4">
-      <h3 class="text-lg font-bold text-white">Create New Snippet</h3>
-      <input id="newTitle" type="text" placeholder="Snippet Title (e.g., Mongoose Aggregation)" class="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/10 text-xs font-mono text-white">
-      <input id="newTags" type="text" placeholder="Tags (comma separated: backend, express)" class="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/10 text-xs font-mono text-white">
+      <h3 id="snippetModalTitle" class="text-lg font-bold text-white">Create New Snippet</h3>
+      <input id="newTitle" type="text" maxlength="160" placeholder="Snippet Title (e.g., Mongoose Aggregation)" class="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/10 text-xs font-mono text-white">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <select id="newLanguage" class="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/10 text-xs font-mono text-slate-200">
+          <option value="javascript">javascript</option>
+          <option value="python">python</option>
+          <option value="sql">sql</option>
+          <option value="bash">bash</option>
+          <option value="json">json</option>
+        </select>
+        <input id="newTags" type="text" placeholder="Tags (comma separated: backend, express)" class="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/10 text-xs font-mono text-white">
+      </div>
       <textarea id="newCode" rows="5" placeholder="Paste your code snippet here..." class="w-full px-3 py-2 rounded-lg bg-black/40 border border-white/10 text-xs font-mono text-white"></textarea>
-      
+
       <div class="flex justify-end gap-2 pt-2">
-        <button onclick="document.getElementById('newSnippetModal').classList.add('hidden')" class="px-4 py-2 rounded-lg bg-white/5 text-xs font-mono text-slate-300 hover:bg-white/10">Cancel</button>
-        <button onclick="createSnippet()" class="px-4 py-2 rounded-lg bg-sky-500 text-slate-950 font-bold text-xs font-mono hover:bg-sky-400">Save Snippet</button>
+        <button type="button" onclick="closeSnippetModal()" class="px-4 py-2 rounded-lg bg-white/5 text-xs font-mono text-slate-300 hover:bg-white/10">Cancel</button>
+        <button type="button" onclick="createSnippet()" class="px-4 py-2 rounded-lg bg-sky-500 text-slate-950 font-bold text-xs font-mono hover:bg-sky-400">Save Snippet</button>
       </div>
     </div>
   </div>
 
   <script>
+    const snippetCodeById = new Map();
+
+    function setError(message) {
+      const banner = document.getElementById('statusBanner');
+      if (!message) {
+        banner.classList.add('hidden');
+        banner.textContent = '';
+        return;
+      }
+      banner.textContent = message;
+      banner.classList.remove('hidden');
+    }
+
+    function openSnippetModal() {
+      const modal = document.getElementById('newSnippetModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+      document.getElementById('newTitle').focus();
+    }
+
+    function closeSnippetModal() {
+      const modal = document.getElementById('newSnippetModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
     async function fetchSnippets() {
-      const q = document.getElementById('searchInput').value;
+      const q = document.getElementById('searchInput').value.trim();
       const tag = document.getElementById('tagSelect').value;
-      let url = '/api/snippets?';
-      if (q) url += `q=${encodeURIComponent(q)}&`;
-      if (tag) url += `tag=${encodeURIComponent(tag)}`;
+      const language = document.getElementById('languageSelect').value;
+      const params = new URLSearchParams();
+      if (q) params.set('q', q);
+      if (tag) params.set('tag', tag);
+      if (language) params.set('language', language);
 
       try {
-        const res = await fetch(url);
+        setError('');
+        const queryStr = params.toString();
+        const res = await fetch(queryStr ? `/api/snippets?${queryStr}` : '/api/snippets');
         const json = await res.json();
+        if (!res.ok) throw new Error(json.message || 'Failed to load snippets.');
         renderSnippets(json.data);
-      } catch (e) {
-        console.error(e);
+      } catch (err) {
+        setError(err.message || 'Could not reach DevVault API.');
       }
     }
 
     function renderSnippets(list) {
       const container = document.getElementById('snippetsContainer');
+      snippetCodeById.clear();
+
       if (!list || list.length === 0) {
         container.innerHTML = '<p class="text-xs font-mono text-slate-500 py-6 text-center">No snippets found matching your query.</p>';
         return;
       }
-      container.innerHTML = list.map(item => `
+
+      container.innerHTML = list.map((item) => {
+        const safeId = escapeHtml(item.id);
+        snippetCodeById.set(item.id, item.code);
+        return `
         <div class="p-5 rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
-          <div class="flex items-center justify-between">
-            <h3 class="font-bold text-white text-sm">${item.title}</h3>
+          <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
-              ${item.tags.map(t => `<span class="px-2 py-0.5 rounded text-[10px] font-mono bg-sky-500/10 text-sky-400 border border-sky-500/20">${t}</span>`).join('')}
-              <button onclick="deleteSnippet('${item.id}')" class="text-slate-500 hover:text-rose-400 text-xs font-mono ml-2">Delete</button>
+              <h3 class="font-bold text-white text-sm">${escapeHtml(item.title)}</h3>
+              <span class="px-2 py-0.5 rounded text-[10px] font-mono bg-white/5 text-slate-400 border border-white/10">${escapeHtml(item.language || 'text')}</span>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              ${(item.tags || []).map((t) => `<span class="px-2 py-0.5 rounded text-[10px] font-mono bg-sky-500/10 text-sky-400 border border-sky-500/20">${escapeHtml(t)}</span>`).join('')}
+              <button type="button" data-copy-id="${safeId}" class="text-slate-400 hover:text-sky-400 text-xs font-mono ml-2">Copy</button>
+              <button type="button" data-delete-id="${safeId}" class="text-slate-500 hover:text-rose-400 text-xs font-mono ml-1">Delete</button>
             </div>
           </div>
           <pre class="p-4 rounded-xl bg-black/60 border border-white/5 text-xs text-slate-300 overflow-x-auto"><code>${escapeHtml(item.code)}</code></pre>
-        </div>
-      `).join('');
+        </div>`;
+      }).join('');
     }
 
     async function createSnippet() {
-      const title = document.getElementById('newTitle').value;
+      const title = document.getElementById('newTitle').value.trim();
+      const language = document.getElementById('newLanguage').value;
       const tags = document.getElementById('newTags').value;
-      const code = document.getElementById('newCode').value;
+      const code = document.getElementById('newCode').value.trim();
 
-      if (!title || !code) return alert('Title and Code are required.');
+      if (!title || !code) {
+        alert('Title and Code are required.');
+        return;
+      }
 
-      await fetch('/api/snippets', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ title, tags, code })
-      });
+      try {
+        setError('');
+        const res = await fetch('/api/snippets', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ title, language, tags, code })
+        });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.message || 'Failed to save snippet.');
 
-      document.getElementById('newTitle').value = '';
-      document.getElementById('newTags').value = '';
-      document.getElementById('newCode').value = '';
-      document.getElementById('newSnippetModal').classList.add('hidden');
-      fetchSnippets();
+        document.getElementById('newTitle').value = '';
+        document.getElementById('newTags').value = '';
+        document.getElementById('newCode').value = '';
+        closeSnippetModal();
+        fetchSnippets();
+      } catch (err) {
+        alert(err.message || 'Could not create snippet.');
+      }
     }
 
     async function deleteSnippet(id) {
       if (!confirm('Are you sure you want to delete this snippet?')) return;
-      await fetch(`/api/snippets/${id}`, { method: 'DELETE' });
-      fetchSnippets();
+      try {
+        setError('');
+        const res = await fetch(`/api/snippets/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        const json = await res.json();
+        if (!res.ok) throw new Error(json.message || 'Failed to delete snippet.');
+        fetchSnippets();
+      } catch (err) {
+        setError(err.message || 'Could not delete snippet.');
+      }
     }
+
+    document.addEventListener('click', async (e) => {
+      const copyBtn = e.target.closest('[data-copy-id]');
+      if (copyBtn) {
+        const code = snippetCodeById.get(copyBtn.dataset.copyId);
+        if (code && navigator.clipboard) {
+          await navigator.clipboard.writeText(code).catch(() => {});
+          copyBtn.textContent = 'Copied';
+          setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1200);
+        }
+        return;
+      }
+
+      const deleteBtn = e.target.closest('[data-delete-id]');
+      if (deleteBtn) {
+        deleteSnippet(deleteBtn.dataset.deleteId);
+      }
+    });
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') closeSnippetModal();
+    });
 
     function escapeHtml(str) {
-      return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
     }
 
-    // Initial load
     fetchSnippets();
   </script>
 </body>
