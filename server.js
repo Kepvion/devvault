@@ -1,77 +1,158 @@
 /**
  * DevVault — Developer Snippet & Tooling System
  * Built by: Priyanka Kumari (IIIT Agartala)
- * Stack: Node.js, Express.js, MongoDB / Mongoose, RESTful APIs
+ * Stack: Node.js, Express.js, RESTful APIs
  */
 
 const express = require('express');
 const cors = require('cors');
+const crypto = require('crypto');
 const path = require('path');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
 
-// Middleware
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
 
-// In-Memory Storage Fallback (Runs out of the box even without MongoDB URI)
-let snippets = [
+const DEFAULT_SNIPPETS = [
   {
-    id: "1",
-    title: "Express.js Async Handler Middleware",
-    language: "javascript",
-    tags: ["backend", "express", "error-handling"],
-    code: "const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);",
-    createdAt: new Date().toISOString()
+    id: '1',
+    title: 'Express.js Async Handler Middleware',
+    language: 'javascript',
+    tags: ['backend', 'express', 'error-handling'],
+    code: 'const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);',
+    createdAt: '2026-11-24T00:00:00.000Z'
   },
   {
-    id: "2",
-    title: "React Debounced Input Hook",
-    language: "javascript",
-    tags: ["frontend", "react", "hooks"],
-    code: "function useDebounce(value, delay) {\n  const [debounced, setDebounced] = useState(value);\n  useEffect(() => {\n    const handler = setTimeout(() => setDebounced(value), delay);\n    return () => clearTimeout(handler);\n  }, [value, delay]);\n  return debounced;\n}",
-    createdAt: new Date().toISOString()
+    id: '2',
+    title: 'React Debounced Input Hook',
+    language: 'javascript',
+    tags: ['frontend', 'react', 'hooks'],
+    code: 'function useDebounce(value, delay) {\n  const [debounced, setDebounced] = useState(value);\n  useEffect(() => {\n    const handler = setTimeout(() => setDebounced(value), delay);\n    return () => clearTimeout(handler);\n  }, [value, delay]);\n  return debounced;\n}',
+    createdAt: '2026-11-24T00:00:00.000Z'
   },
   {
-    id: "3",
-    title: "MongoDB Indexing Definition",
-    language: "javascript",
-    tags: ["database", "mongodb", "indexing"],
+    id: '3',
+    title: 'MongoDB Indexing Definition',
+    language: 'javascript',
+    tags: ['database', 'mongodb', 'indexing'],
     code: "SnippetSchema.index({ tags: 1, title: 'text' });",
-    createdAt: new Date().toISOString()
+    createdAt: '2026-11-24T00:00:00.000Z'
   }
 ];
 
-// -------------------------------------------------------------
-// REST API ROUTES
-// -------------------------------------------------------------
+let snippets = DEFAULT_SNIPPETS.map((item) => ({ ...item, tags: [...item.tags] }));
 
-// 1. Health check & API root
+function resetSnippets() {
+  snippets = DEFAULT_SNIPPETS.map((item) => ({ ...item, tags: [...item.tags] }));
+}
+
+function normalizeTags(rawTags) {
+  if (rawTags === undefined) return [];
+  const items = Array.isArray(rawTags)
+    ? rawTags
+    : typeof rawTags === 'string'
+      ? rawTags.split(',')
+      : null;
+
+  if (!items) return null;
+
+  const unique = new Set();
+  for (const tag of items) {
+    if (typeof tag !== 'string') return null;
+    const clean = tag.trim().toLowerCase();
+    if (clean) unique.add(clean);
+  }
+  return Array.from(unique).slice(0, 10);
+}
+
+function validateSnippetPayload(body, { partial = false } = {}) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { error: 'Request body must be a JSON object.' };
+  }
+
+  const updates = {};
+
+  if (!partial || body.title !== undefined) {
+    if (typeof body.title !== 'string' || !body.title.trim()) {
+      return { error: 'Title must be a non-empty string.' };
+    }
+    if (body.title.trim().length > 160) {
+      return { error: 'Title must be 160 characters or fewer.' };
+    }
+    updates.title = body.title.trim();
+  }
+
+  if (!partial || body.code !== undefined) {
+    if (typeof body.code !== 'string' || !body.code.trim()) {
+      return { error: 'Code must be a non-empty string.' };
+    }
+    if (body.code.length > 20000) {
+      return { error: 'Code must be 20,000 characters or fewer.' };
+    }
+    updates.code = body.code.trim();
+  }
+
+  if (body.language !== undefined) {
+    if (typeof body.language !== 'string' || !body.language.trim()) {
+      return { error: 'Language must be a non-empty string.' };
+    }
+    updates.language = body.language.trim().toLowerCase().slice(0, 40);
+  } else if (!partial) {
+    updates.language = 'javascript';
+  }
+
+  if (body.tags !== undefined) {
+    const normalized = normalizeTags(body.tags);
+    if (!normalized) {
+      return { error: 'Tags must be a comma-separated string or array of strings.' };
+    }
+    updates.tags = normalized;
+  } else if (!partial) {
+    updates.tags = [];
+  }
+
+  if (partial && Object.keys(updates).length === 0) {
+    return { error: 'At least one updatable field (title, code, language, tags) is required.' };
+  }
+
+  return { data: updates };
+}
+
+// 1. Health check
 app.get('/api/health', (req, res) => {
   res.status(200).json({
-    status: "healthy",
+    status: 'healthy',
     uptime: process.uptime(),
     timestamp: new Date().toISOString(),
-    author: "Priyanka Kumari - IIIT Agartala"
+    author: 'Priyanka Kumari - IIIT Agartala'
   });
 });
 
-// 2. GET all snippets (supports ?tag= and ?q= search)
+// 2. GET all snippets (supports ?tag=, ?language=, and ?q= search)
 app.get('/api/snippets', (req, res) => {
-  const { tag, q } = req.query;
+  const { tag, language, q } = req.query;
   let results = [...snippets];
 
-  if (tag) {
-    results = results.filter(s => s.tags.includes(tag.toLowerCase()));
+  if (typeof tag === 'string' && tag.trim()) {
+    const cleanTag = tag.trim().toLowerCase();
+    results = results.filter((s) => s.tags.includes(cleanTag));
   }
 
-  if (q) {
-    const query = q.toLowerCase();
-    results = results.filter(s => 
-      s.title.toLowerCase().includes(query) || 
-      s.code.toLowerCase().includes(query)
+  if (typeof language === 'string' && language.trim()) {
+    const cleanLang = language.trim().toLowerCase();
+    results = results.filter((s) => s.language.toLowerCase() === cleanLang);
+  }
+
+  if (typeof q === 'string' && q.trim()) {
+    const query = q.trim().toLowerCase();
+    results = results.filter(
+      (s) =>
+        s.title.toLowerCase().includes(query) ||
+        s.code.toLowerCase().includes(query) ||
+        s.tags.some((t) => t.includes(query))
     );
   }
 
@@ -84,48 +165,82 @@ app.get('/api/snippets', (req, res) => {
 
 // 3. GET snippet by ID
 app.get('/api/snippets/:id', (req, res) => {
-  const snippet = snippets.find(s => s.id === req.params.id);
+  const snippet = snippets.find((s) => s.id === req.params.id);
   if (!snippet) {
-    return res.status(404).json({ success: false, message: "Snippet not found" });
+    return res.status(404).json({ success: false, message: 'Snippet not found' });
   }
   return res.status(200).json({ success: true, data: snippet });
 });
 
 // 4. POST create a new snippet
 app.post('/api/snippets', (req, res) => {
-  const { title, language, code, tags } = req.body;
-
-  if (!title || !code) {
-    return res.status(400).json({ success: false, message: "Title and Code are mandatory fields." });
+  const { error, data } = validateSnippetPayload(req.body);
+  if (error) {
+    return res.status(400).json({ success: false, message: error });
   }
 
   const newSnippet = {
-    id: String(Date.now()),
-    title: title.trim(),
-    language: language || "javascript",
-    tags: Array.isArray(tags) ? tags : (tags ? tags.split(',').map(t => t.trim().toLowerCase()) : []),
-    code: code.trim(),
+    id: crypto.randomUUID(),
+    ...data,
     createdAt: new Date().toISOString()
   };
 
   snippets.unshift(newSnippet);
-  return res.status(201).json({ success: true, message: "Snippet created successfully", data: newSnippet });
+  return res.status(201).json({
+    success: true,
+    message: 'Snippet created successfully',
+    data: newSnippet
+  });
 });
 
-// 5. DELETE a snippet
+// 5. PATCH update an existing snippet
+app.patch('/api/snippets/:id', (req, res) => {
+  const snippet = snippets.find((s) => s.id === req.params.id);
+  if (!snippet) {
+    return res.status(404).json({ success: false, message: 'Snippet not found' });
+  }
+
+  const { error, data } = validateSnippetPayload(req.body, { partial: true });
+  if (error) {
+    return res.status(400).json({ success: false, message: error });
+  }
+
+  Object.assign(snippet, data, { updatedAt: new Date().toISOString() });
+  return res.status(200).json({
+    success: true,
+    message: 'Snippet updated successfully',
+    data: snippet
+  });
+});
+
+// 6. DELETE a snippet
 app.delete('/api/snippets/:id', (req, res) => {
-  const index = snippets.findIndex(s => s.id === req.params.id);
+  const index = snippets.findIndex((s) => s.id === req.params.id);
   if (index === -1) {
-    return res.status(404).json({ success: false, message: "Snippet not found" });
+    return res.status(404).json({ success: false, message: 'Snippet not found' });
   }
   snippets.splice(index, 1);
-  return res.status(200).json({ success: true, message: "Snippet deleted" });
+  return res.status(200).json({ success: true, message: 'Snippet deleted' });
 });
 
-// Start Server
-app.listen(PORT, () => {
-  console.log(`===============================================`);
-  console.log(`🚀 DevVault Server running on http://localhost:${PORT}`);
-  console.log(`👨‍💻 Built by Priyanka Kumari (IIIT Agartala)`);
-  console.log(`===============================================`);
+app.use('/api', (req, res) => {
+  res.status(404).json({ success: false, message: 'API route not found' });
 });
+
+app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.parse.failed') {
+    return res.status(400).json({ success: false, message: 'Malformed JSON body.' });
+  }
+  return res.status(500).json({ success: false, message: 'Internal server error.' });
+});
+
+if (require.main === module) {
+  app.listen(PORT, () => {
+    console.log('===============================================');
+    console.log(`DevVault Server running on http://localhost:${PORT}`);
+    console.log('Built by Priyanka Kumari (IIIT Agartala)');
+    console.log('===============================================');
+  });
+}
+
+module.exports = { app, resetSnippets, normalizeTags, validateSnippetPayload };
