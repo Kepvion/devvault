@@ -1,34 +1,27 @@
-# DevVault — Developer Snippet & Tooling System
+# DevVault — Developer Snippet & Tooling API
 
-A full-stack Node.js, Express.js, and RESTful API application with an interactive frontend, built by **Priyanka Kumari (IIIT Agartala)**.
+Full-stack Node.js and Express REST API with a browser-based snippet dashboard, input validation, and automated API tests.
 
----
+## Endpoints
 
-## ⚡ How to Run Locally in 10 Seconds
+- `GET /api/health` — Service health status and uptime
+- `GET /api/snippets` — List snippets (supports `?tag=`, `?language=`, and `?q=`)
+- `GET /api/snippets/:id` — Fetch a single snippet by ID
+- `POST /api/snippets` — Create a snippet (`title`, `code`, optional `language` and `tags`)
+- `PATCH /api/snippets/:id` — Partially update a snippet
+- `DELETE /api/snippets/:id` — Remove a snippet
 
-1. Open your terminal in this directory:
-   ```bash
-   cd C:\Users\LENOVO\.gemini\antigravity\scratch\devvault
-   ```
-2. Run the server:
-   ```bash
-   node server.js
-   ```
-3. Open your browser at:
-   👉 **`http://localhost:5000`**
+## Run Locally
 
----
+```bash
+npm install
+npm start
+```
 
-## 🚀 How to Push this Real Project to your GitHub
+Open `http://localhost:5000` in your browser.
 
-1. Create a new repository on GitHub named: **`devvault`**
-2. In your terminal, run:
-   ```bash
-   git init
-   git add .
-   git commit -m "feat: initial commit of DevVault full-stack application"
-   git branch -M main
-   git remote add origin https://github.com/<your-username>/devvault.git
-   git push -u origin main
-   ```
-3. Now you have a **100% genuine, working repository** to share with recruiters!
+## Run Tests
+
+```bash
+npm test
+```
