@@ -24,11 +24,31 @@ describe('DevVault API', () => {
     resetSnippets();
   });
 
-  it('GET /api/health returns healthy status', async () => {
+  it('GET /api/health returns healthy status and security headers', async () => {
     const res = await fetch(`${baseUrl}/api/health`);
     const body = await res.json();
     assert.equal(res.status, 200);
     assert.equal(body.status, 'healthy');
+    assert.equal(res.headers.get('x-powered-by'), null);
+    assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(res.headers.get('x-frame-options'), 'DENY');
+  });
+
+  it('returns 400 for malformed JSON and 413 for oversized payloads', async () => {
+    const badJson = await fetch(`${baseUrl}/api/snippets`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"title":'
+    });
+    assert.equal(badJson.status, 400);
+
+    const hugeCode = 'a'.repeat(120 * 1024);
+    const oversized = await fetch(`${baseUrl}/api/snippets`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Too Large', code: hugeCode })
+    });
+    assert.equal(oversized.status, 413);
   });
 
   it('GET /api/snippets filters by tag, language, and query', async () => {

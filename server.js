@@ -12,6 +12,13 @@ const path = require('path');
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+});
 app.use(cors());
 app.use(express.json({ limit: '100kb' }));
 app.use(express.static(path.join(__dirname, 'public')));
@@ -228,6 +235,9 @@ app.use('/api', (req, res) => {
 });
 
 app.use((err, req, res, next) => {
+  if (err && err.type === 'entity.too.large') {
+    return res.status(413).json({ success: false, message: 'JSON payload exceeds 100kb limit.' });
+  }
   if (err && err.type === 'entity.parse.failed') {
     return res.status(400).json({ success: false, message: 'Malformed JSON body.' });
   }
