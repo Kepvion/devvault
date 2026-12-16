@@ -101,4 +101,52 @@ describe('DevVault API', () => {
     const getRes = await fetch(`${baseUrl}/api/snippets/${created.data.id}`);
     assert.equal(getRes.status, 404);
   });
+
+  it('returns 404 for unknown snippet IDs and API routes, and validates empty PATCH payloads', async () => {
+    const existing = await fetch(`${baseUrl}/api/snippets/1`);
+    assert.equal(existing.status, 200);
+    const existingBody = await existing.json();
+    assert.equal(existingBody.data.id, '1');
+
+    const emptyPatch = await fetch(`${baseUrl}/api/snippets/1`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({})
+    });
+    assert.equal(emptyPatch.status, 400);
+
+    const missingPatch = await fetch(`${baseUrl}/api/snippets/nonexistent-id`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Updated' })
+    });
+    assert.equal(missingPatch.status, 404);
+
+    const missingDelete = await fetch(`${baseUrl}/api/snippets/nonexistent-id`, {
+      method: 'DELETE'
+    });
+    assert.equal(missingDelete.status, 404);
+
+    const unknownApi = await fetch(`${baseUrl}/api/unknown-endpoint`);
+    assert.equal(unknownApi.status, 404);
+  });
+
+  it('matches snippet language when filtering with ?q=', async () => {
+    await fetch(`${baseUrl}/api/snippets`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Strict Type Guard',
+        language: 'TypeScript',
+        tags: ['security'],
+        code: 'export const isNonEmpty = (v: unknown): v is string => typeof v === "string" && v.length > 0;'
+      })
+    });
+
+    const res = await fetch(`${baseUrl}/api/snippets?q=typescript`);
+    const body = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.count, 1);
+    assert.equal(body.data[0].title, 'Strict Type Guard');
+  });
 });

@@ -159,6 +159,7 @@ app.get('/api/snippets', (req, res) => {
       (s) =>
         s.title.toLowerCase().includes(query) ||
         s.code.toLowerCase().includes(query) ||
+        s.language.toLowerCase().includes(query) ||
         s.tags.some((t) => t.includes(query))
     );
   }
