@@ -139,22 +139,30 @@ app.get('/api/health', (req, res) => {
 });
 
 // 2. GET all snippets (supports ?tag=, ?language=, and ?q= search)
+function firstQueryString(val) {
+  if (typeof val === 'string') return val.trim();
+  if (Array.isArray(val)) {
+    const first = val.find((item) => typeof item === 'string' && item.trim());
+    return first ? first.trim() : '';
+  }
+  return '';
+}
+
 app.get('/api/snippets', (req, res) => {
-  const { tag, language, q } = req.query;
+  const cleanTag = firstQueryString(req.query.tag).toLowerCase();
+  const cleanLang = firstQueryString(req.query.language).toLowerCase();
+  const query = firstQueryString(req.query.q).toLowerCase();
   let results = [...snippets];
 
-  if (typeof tag === 'string' && tag.trim()) {
-    const cleanTag = tag.trim().toLowerCase();
+  if (cleanTag) {
     results = results.filter((s) => s.tags.includes(cleanTag));
   }
 
-  if (typeof language === 'string' && language.trim()) {
-    const cleanLang = language.trim().toLowerCase();
+  if (cleanLang) {
     results = results.filter((s) => s.language.toLowerCase() === cleanLang);
   }
 
-  if (typeof q === 'string' && q.trim()) {
-    const query = q.trim().toLowerCase();
+  if (query) {
     results = results.filter(
       (s) =>
         s.title.toLowerCase().includes(query) ||

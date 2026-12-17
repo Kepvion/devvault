@@ -85,13 +85,14 @@
 
       <div class="flex justify-end gap-2 pt-2">
         <button type="button" onclick="closeSnippetModal()" class="px-4 py-2 rounded-lg bg-white/5 text-xs font-mono text-slate-300 hover:bg-white/10">Cancel</button>
-        <button type="button" onclick="createSnippet()" class="px-4 py-2 rounded-lg bg-sky-500 text-slate-950 font-bold text-xs font-mono hover:bg-sky-400">Save Snippet</button>
+        <button id="saveSnippetBtn" type="button" onclick="saveSnippet()" class="px-4 py-2 rounded-lg bg-sky-500 text-slate-950 font-bold text-xs font-mono hover:bg-sky-400">Save Snippet</button>
       </div>
     </div>
   </div>
 
   <script>
-    const snippetCodeById = new Map();
+    const snippetById = new Map();
+    let editingSnippetId = null;
 
     function setError(message) {
       const banner = document.getElementById('statusBanner');
@@ -104,17 +105,47 @@
       banner.classList.remove('hidden');
     }
 
-    function openSnippetModal() {
+    function openSnippetModal(snippet = null) {
       const modal = document.getElementById('newSnippetModal');
+      const modalTitle = document.getElementById('snippetModalTitle');
+      const saveBtn = document.getElementById('saveSnippetBtn');
+      const titleInput = document.getElementById('newTitle');
+      const languageSelect = document.getElementById('newLanguage');
+      const tagsInput = document.getElementById('newTags');
+      const codeInput = document.getElementById('newCode');
+
+      if (snippet) {
+        editingSnippetId = snippet.id;
+        modalTitle.textContent = 'Edit Snippet';
+        saveBtn.textContent = 'Update Snippet';
+        titleInput.value = snippet.title || '';
+        const lang = (snippet.language || 'javascript').toLowerCase();
+        if (!Array.from(languageSelect.options).some((opt) => opt.value === lang)) {
+          languageSelect.add(new Option(lang, lang));
+        }
+        languageSelect.value = lang;
+        tagsInput.value = (snippet.tags || []).join(', ');
+        codeInput.value = snippet.code || '';
+      } else {
+        editingSnippetId = null;
+        modalTitle.textContent = 'Create New Snippet';
+        saveBtn.textContent = 'Save Snippet';
+        titleInput.value = '';
+        languageSelect.value = 'javascript';
+        tagsInput.value = '';
+        codeInput.value = '';
+      }
+
       modal.classList.remove('hidden');
       modal.classList.add('flex');
-      document.getElementById('newTitle').focus();
+      titleInput.focus();
     }
 
     function closeSnippetModal() {
       const modal = document.getElementById('newSnippetModal');
       modal.classList.add('hidden');
       modal.classList.remove('flex');
+      editingSnippetId = null;
     }
 
     async function fetchSnippets() {
@@ -140,7 +171,7 @@
 
     function renderSnippets(list) {
       const container = document.getElementById('snippetsContainer');
-      snippetCodeById.clear();
+      snippetById.clear();
 
       if (!list || list.length === 0) {
         container.innerHTML = '<p class="text-xs font-mono text-slate-500 py-6 text-center">No snippets found matching your query.</p>';
@@ -149,7 +180,7 @@
 
       container.innerHTML = list.map((item) => {
         const safeId = escapeHtml(item.id);
-        snippetCodeById.set(item.id, item.code);
+        snippetById.set(item.id, item);
         return `
         <div class="p-5 rounded-2xl bg-white/[0.02] border border-white/5 space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -160,6 +191,7 @@
             <div class="flex flex-wrap items-center gap-2">
               ${(item.tags || []).map((t) => `<span class="px-2 py-0.5 rounded text-[10px] font-mono bg-sky-500/10 text-sky-400 border border-sky-500/20">${escapeHtml(t)}</span>`).join('')}
               <button type="button" data-copy-id="${safeId}" class="text-slate-400 hover:text-sky-400 text-xs font-mono ml-2">Copy</button>
+              <button type="button" data-edit-id="${safeId}" class="text-slate-400 hover:text-amber-400 text-xs font-mono ml-1">Edit</button>
               <button type="button" data-delete-id="${safeId}" class="text-slate-500 hover:text-rose-400 text-xs font-mono ml-1">Delete</button>
             </div>
           </div>
@@ -168,7 +200,7 @@
       }).join('');
     }
 
-    async function createSnippet() {
+    async function saveSnippet() {
       const title = document.getElementById('newTitle').value.trim();
       const language = document.getElementById('newLanguage').value;
       const tags = document.getElementById('newTags').value;
@@ -179,23 +211,24 @@
         return;
       }
 
+      const isEditing = Boolean(editingSnippetId);
+      const url = isEditing ? `/api/snippets/${encodeURIComponent(editingSnippetId)}` : '/api/snippets';
+      const method = isEditing ? 'PATCH' : 'POST';
+
       try {
         setError('');
-        const res = await fetch('/api/snippets', {
-          method: 'POST',
+        const res = await fetch(url, {
+          method,
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ title, language, tags, code })
         });
         const json = await res.json();
         if (!res.ok) throw new Error(json.message || 'Failed to save snippet.');
 
-        document.getElementById('newTitle').value = '';
-        document.getElementById('newTags').value = '';
-        document.getElementById('newCode').value = '';
         closeSnippetModal();
         fetchSnippets();
       } catch (err) {
-        alert(err.message || 'Could not create snippet.');
+        alert(err.message || 'Could not save snippet.');
       }
     }
 
@@ -215,12 +248,19 @@
     document.addEventListener('click', async (e) => {
       const copyBtn = e.target.closest('[data-copy-id]');
       if (copyBtn) {
-        const code = snippetCodeById.get(copyBtn.dataset.copyId);
-        if (code && navigator.clipboard) {
-          await navigator.clipboard.writeText(code).catch(() => {});
+        const snippet = snippetById.get(copyBtn.dataset.copyId);
+        if (snippet && snippet.code && navigator.clipboard) {
+          await navigator.clipboard.writeText(snippet.code).catch(() => {});
           copyBtn.textContent = 'Copied';
           setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1200);
         }
+        return;
+      }
+
+      const editBtn = e.target.closest('[data-edit-id]');
+      if (editBtn) {
+        const snippet = snippetById.get(editBtn.dataset.editId);
+        if (snippet) openSnippetModal(snippet);
         return;
       }
 

@@ -149,4 +149,14 @@ describe('DevVault API', () => {
     assert.equal(body.count, 1);
     assert.equal(body.data[0].title, 'Strict Type Guard');
   });
+
+  it('handles repeated array query parameters on GET /api/snippets', async () => {
+    const res = await fetch(
+      `${baseUrl}/api/snippets?language=%20&language=javascript&language=python&tag=backend&tag=security&q=asyncHandler&q=other`
+    );
+    const body = await res.json();
+    assert.equal(res.status, 200);
+    assert.equal(body.count, 1);
+    assert.equal(body.data[0].id, '1');
+  });
 });
