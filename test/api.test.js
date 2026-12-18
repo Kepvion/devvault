@@ -159,4 +159,40 @@ describe('DevVault API', () => {
     assert.equal(body.count, 1);
     assert.equal(body.data[0].id, '1');
   });
+
+  it('returns sorted languages and tags on GET /api/snippets/meta and caps tag lists', async () => {
+    const badTagsRes = await fetch(`${baseUrl}/api/snippets`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Invalid Tags Payload',
+        code: 'console.log(1)',
+        tags: ['valid', 123]
+      })
+    });
+    assert.equal(badTagsRes.status, 400);
+
+    const manyTags = Array.from({ length: 14 }, (_, idx) => `tag-${String(idx).padStart(2, '0')}`);
+    const createRes = await fetch(`${baseUrl}/api/snippets`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Rust Lifetime Note',
+        language: 'Rust',
+        tags: manyTags,
+        code: "fn main() { println!(\"ok\"); }"
+      })
+    });
+    const created = await createRes.json();
+    assert.equal(createRes.status, 201);
+    assert.equal(created.data.tags.length, 10);
+
+    const metaRes = await fetch(`${baseUrl}/api/snippets/meta`);
+    const meta = await metaRes.json();
+    assert.equal(metaRes.status, 200);
+    assert.equal(meta.success, true);
+    assert.ok(meta.languages.includes('rust'));
+    assert.ok(meta.tags.includes('tag-09'));
+    assert.ok(!meta.tags.includes('tag-10'));
+  });
 });

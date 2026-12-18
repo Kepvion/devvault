@@ -179,6 +179,26 @@ app.get('/api/snippets', (req, res) => {
   });
 });
 
+// 2b. GET unique languages and tags metadata
+app.get('/api/snippets/meta', (req, res) => {
+  const languages = new Set();
+  const tags = new Set();
+
+  for (const item of snippets) {
+    if (item.language) languages.add(item.language.toLowerCase());
+    for (const tag of item.tags || []) {
+      tags.add(tag);
+    }
+  }
+
+  return res.status(200).json({
+    success: true,
+    total: snippets.length,
+    languages: Array.from(languages).sort(),
+    tags: Array.from(tags).sort()
+  });
+});
+
 // 3. GET snippet by ID
 app.get('/api/snippets/:id', (req, res) => {
   const snippet = snippets.find((s) => s.id === req.params.id);
