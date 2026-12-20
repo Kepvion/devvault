@@ -194,5 +194,12 @@ describe('DevVault API', () => {
     assert.ok(meta.languages.includes('rust'));
     assert.ok(meta.tags.includes('tag-09'));
     assert.ok(!meta.tags.includes('tag-10'));
+
+    const exportRes = await fetch(`${baseUrl}/api/snippets/export`);
+    assert.equal(exportRes.status, 200);
+    assert.match(exportRes.headers.get('content-disposition') || '', /devvault-snippets\.json/);
+    const exported = await exportRes.json();
+    assert.ok(Array.isArray(exported));
+    assert.equal(exported.length, meta.total);
   });
 });

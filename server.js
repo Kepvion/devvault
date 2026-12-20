@@ -199,6 +199,13 @@ app.get('/api/snippets/meta', (req, res) => {
   });
 });
 
+// 2c. GET downloadable JSON export of snippets
+app.get('/api/snippets/export', (req, res) => {
+  res.setHeader('Content-Type', 'application/json; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="devvault-snippets.json"');
+  return res.status(200).send(JSON.stringify(snippets, null, 2));
+});
+
 // 3. GET snippet by ID
 app.get('/api/snippets/:id', (req, res) => {
   const snippet = snippets.find((s) => s.id === req.params.id);
