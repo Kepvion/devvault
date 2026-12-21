@@ -201,5 +201,15 @@ describe('DevVault API', () => {
     const exported = await exportRes.json();
     assert.ok(Array.isArray(exported));
     assert.equal(exported.length, meta.total);
+
+    const dupMissing = await fetch(`${baseUrl}/api/snippets/nonexistent-id/duplicate`, { method: 'POST' });
+    assert.equal(dupMissing.status, 404);
+
+    const dupRes = await fetch(`${baseUrl}/api/snippets/${created.data.id}/duplicate`, { method: 'POST' });
+    const dupBody = await dupRes.json();
+    assert.equal(dupRes.status, 201);
+    assert.notEqual(dupBody.data.id, created.data.id);
+    assert.equal(dupBody.data.title, `${created.data.title} (Copy)`);
+    assert.deepEqual(dupBody.data.tags, created.data.tags);
   });
 });

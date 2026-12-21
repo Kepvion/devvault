@@ -266,6 +266,31 @@ app.delete('/api/snippets/:id', (req, res) => {
   return res.status(200).json({ success: true, message: 'Snippet deleted' });
 });
 
+// 7. POST duplicate an existing snippet
+app.post('/api/snippets/:id/duplicate', (req, res) => {
+  const original = snippets.find((s) => s.id === req.params.id);
+  if (!original) {
+    return res.status(404).json({ success: false, message: 'Snippet not found' });
+  }
+
+  const copyTitle = `${original.title} (Copy)`.slice(0, 160);
+  const duplicated = {
+    id: crypto.randomUUID(),
+    title: copyTitle,
+    language: original.language,
+    tags: [...(original.tags || [])],
+    code: original.code,
+    createdAt: new Date().toISOString()
+  };
+
+  snippets.unshift(duplicated);
+  return res.status(201).json({
+    success: true,
+    message: 'Snippet duplicated successfully',
+    data: duplicated
+  });
+});
+
 app.use('/api', (req, res) => {
   res.status(404).json({ success: false, message: 'API route not found' });
 });
